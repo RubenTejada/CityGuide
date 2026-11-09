@@ -795,7 +795,15 @@ topic that bridges a headline to the portal (a vaguada → planes bajo techo; th
 Oktoberfest on the agenda → where to eat and drink around it), never crime, accidents or
 politics, never a topic among the city's recent titles nor one another city was given
 today; a headline one city used is taken off the next city's list, so two cities never
-write the same news. The plan answers from closed lists — the city's sections, the
+write the same news. **Variety is enforced from what was already published**, read back from the
+article bodies (every recommendation ends on a link to its page, and the "Fuentes:" line
+names the news): a place, event, film or excursion an article of the city recommended in
+the last 21 days (`RestDays`) goes after every fresh candidate and is marked "ya
+recomendado" for the writer, the rest of the ranking is weighed by a factor of the day
+(`Jitter`) so the same best-rated eighteen do not lead every article of a section, and a
+headline any city cited in the last 14 days is off every list. The planner reads the
+city's recent articles with their date, category, summary and the sections their
+recommendations came from, and is told to rotate category and section. The plan answers from closed lists — the city's sections, the
 facility vocabulary, the article categories, headlines and events by number — and the code
 looks the candidates up from it (section, facility and keyword, best known first); what
 the plan marks as the topic's centre (the event, a place a headline named) is marked ★ and
