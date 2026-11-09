@@ -16,7 +16,7 @@ public record ArticleBrief(
     IReadOnlyList<(string Slug, string Name, int Count)> Sections,
     IReadOnlyList<string> Events,
     IReadOnlyList<string> Movies,
-    IReadOnlyList<string> RecentTitles,
+    IReadOnlyList<string> RecentArticles,
     IReadOnlyList<string> TopicsToday);
 
 /// <summary>An establishment a headline names that the portal does not hold yet, and
@@ -169,7 +169,16 @@ public static class ArticlePlanPrompt
             - Tampoco supone lo que ofrecen los lugares: un Oktoberfest pide bares de
               cerveza, no "comida alemana", que ningún dato del portal promete.
             - No repitas un tema ya publicado en la ciudad ni uno de los elegidos hoy para
-              otras ciudades (listas abajo): ni el mismo asunto ni el mismo ángulo.
+              otras ciudades (listas abajo): ni el mismo asunto ni el mismo ángulo, aunque
+              se diga con otras palabras ("planes bajo techo" y "qué hacer si llueve" son
+              el mismo tema).
+            - Varía: cada artículo publicado lleva su categoría y, entre corchetes, las
+              secciones de lo que recomendó. Si los últimos cinco se apoyaron sobre todo en
+              una categoría o una sección, hoy elige otra que el portal tenga en la ciudad
+              (comer, salir de noche, cultura, familia y niños, compras, naturaleza y
+              playa, eventos, cine), salvo que un titular de hoy pida justo esa.
+            - Un tema sin titular no se repite cada semana: "el fin de semana" no es un
+              tema, lo es qué hacer ese fin de semana que no se haya propuesto ya.
             - Las secciones son las que el portal tiene en esta ciudad; elige aquellas
               donde están los lugares a recomendar.
             - "newPlaces" solo para un establecimiento concreto que un titular nombra y que
@@ -187,8 +196,8 @@ public static class ArticlePlanPrompt
             En cartelera:
             {(brief.Movies.Count == 0 ? "(nada)" : string.Join("; ", brief.Movies))}
 
-            Artículos ya publicados en la ciudad:
-            {(brief.RecentTitles.Count == 0 ? "(ninguno)" : string.Join("\n", brief.RecentTitles.Select(t => $"- {t}")))}
+            Artículos ya publicados en la ciudad, el más reciente primero (fecha · categoría · título):
+            {(brief.RecentArticles.Count == 0 ? "(ninguno)" : string.Join("\n", brief.RecentArticles.Select(t => $"- {t}")))}
 
             Temas elegidos hoy para otras ciudades:
             {(brief.TopicsToday.Count == 0 ? "(ninguno)" : string.Join("\n", brief.TopicsToday.Select(t => $"- {t}")))}
@@ -349,6 +358,9 @@ public static partial class ArticleWritePrompt
           una sola vez, los que mejor sirvan al tema. Solo esos: no menciones otros lugares
           del portal.
         - Los candidatos marcados con ★ son el centro del tema: van todos, y primero.
+        - Un candidato "ya recomendado hace N días" salió en otro artículo reciente:
+          elígelo solo si ningún otro sirve igual al tema. Entre los que sirven, varía
+          zonas y estilos.
         - Usa solo los datos dados (nombre, sección, dirección, valoración, descripción,
           facilidades, fecha). No inventes precios, horarios, platos, premios ni fechas.
         - Encajar con el tema no le da a un lugar los rasgos del tema: un bar de tapas
