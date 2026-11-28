@@ -149,6 +149,7 @@ import {
   text,
   type UmbracoItem,
 } from "@/lib/umbraco";
+import { instagramProfile } from "@/lib/social";
 import { getCityWeather } from "@/lib/weather";
 
 /**
@@ -2015,6 +2016,13 @@ async function PlaceView({ item }: { item: UmbracoItem }) {
   // being cropped to the square like a real photo.
   const isLogo = inheritedPhoto !== null && ownPhoto === null;
   const website = inherited("website");
+  // El perfil propio del lugar, cuando su sitio web es otra cosa: si el sitio ya es
+  // ese mismo perfil, la fila de arriba lo enlaza y esta sobraría.
+  const ownInstagram = instagramProfile(text(item, "instagram"));
+  const instagram =
+    ownInstagram && instagramProfile(website)?.handle !== ownInstagram.handle
+      ? ownInstagram
+      : null;
   const directions = itemDirectionsUrl(item, displayName);
   const cityItem = await cityOf(item);
 
@@ -2165,6 +2173,21 @@ async function PlaceView({ item }: { item: UmbracoItem }) {
                       target="_blank"
                     >
                       {website}
+                    </a>
+                  </dd>
+                </div>
+              )}
+              {instagram && (
+                <div className="flex gap-2">
+                  <dt className="font-semibold text-brand-700">Instagram</dt>
+                  <dd>
+                    <a
+                      href={instagram.url}
+                      className="text-brand-600 hover:underline"
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      @{instagram.handle}
                     </a>
                   </dd>
                 </div>

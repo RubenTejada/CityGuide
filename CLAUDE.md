@@ -751,7 +751,10 @@ del Cibao has no site of its own, the Ministry of Culture's page stores an empty
 archive, and no ticket portal lists it (Fever carries only waiting lists), so its
 Instagram is the one source and the Santiago seed table names it, written onto the
 already-seeded node the next startup (`EnsureSeededInstagram`, only while the field is
-blank). Meta's business discovery hands over the recent
+blank). The place page shows that field as an "Instagram" row under the website
+(`instagramProfile` in `lib/social.ts`, which reads the same three spellings) and declares
+it in the JSON-LD `sameAs` beside the site; a website that is that same profile is shown
+once. Meta's business discovery hands over the recent
 publications (`MetaClient.DiscoverAsync` — the only way in, since scraping instagram.com
 is a login wall from a datacenter address and against the network's terms besides), and
 the model reads them. It needs the two credentials the social pass publishes with,
