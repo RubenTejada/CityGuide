@@ -52,6 +52,15 @@ public class ClaudeClient(HttpClient http, string apiKey, string model) : IEnric
         return EventAgendaPrompt.Parse(arguments, pageText);
     }
 
+    public async Task<IReadOnlyList<TicketEvent>> ReadTicketPageAsync(
+        string sourceName, string pageUrl, string pageText)
+    {
+        JsonElement arguments = await CallToolAsync(
+            TicketPagePrompt.ToolName, TicketPagePrompt.ToolDescription, TicketPagePrompt.Schema,
+            TicketPagePrompt.UserMessage(sourceName, pageUrl, pageText), temperature: 0);
+        return TicketPagePrompt.Parse(arguments, pageText);
+    }
+
     public async Task<IReadOnlyList<FeedEvent>> ReadFeedEventsAsync(
         string placeName, string cityName, IReadOnlyList<InstagramPost> posts)
     {

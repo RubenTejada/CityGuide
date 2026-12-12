@@ -87,6 +87,16 @@ public class AzureOpenAiClient(HttpClient http, AzureOpenAiConfig config) : IEnr
         return arguments is null ? [] : EventAgendaPrompt.Parse(arguments.Value, pageText);
     }
 
+    public async Task<IReadOnlyList<TicketEvent>> ReadTicketPageAsync(
+        string sourceName, string pageUrl, string pageText)
+    {
+        JsonElement? arguments = await CallToolAsync(
+            TicketPagePrompt.ToolName, TicketPagePrompt.ToolDescription, TicketPagePrompt.Schema,
+            TicketPagePrompt.UserMessage(sourceName, pageUrl, pageText), sourceName,
+            temperature: 0);
+        return arguments is null ? [] : TicketPagePrompt.Parse(arguments.Value, pageText);
+    }
+
     public async Task<IReadOnlyList<FeedEvent>> ReadFeedEventsAsync(
         string placeName, string cityName, IReadOnlyList<InstagramPost> posts)
     {

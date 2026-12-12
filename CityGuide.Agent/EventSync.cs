@@ -14,13 +14,15 @@ public record ScrapedEvent(
 ///  - "jsonld-listing": schema.org Event objects embedded in the listing page
 ///    itself (Eventbrite).
 ///  - "jsonld-detail": listing page links to detail pages that carry an Event
-///    JSON-LD block (TodoTickets).
+///    JSON-LD block (TodoTickets, AllEvents).
+///  - "prose-detail": listing page links to detail pages that state the event as
+///    prose only (TuBoleta), read by the model and checked against the page.
 /// Every portal lists the whole country, so an event is only imported once its
 /// location is inside the city being synced — see <see cref="EventVenues"/>,
 /// which also turns the venue into a place of the portal (a bar, an attraction)
-/// and gives the event the coordinates that put it on the map. TuBoleta (dates
-/// loaded by JavaScript), Uepa Tickets (Cloudflare) and TicketExpress (a listing
-/// frozen in 2020, with no venue on the page and no date beyond loose prose, so
+/// and gives the event the coordinates that put it on the map. Uepa Tickets
+/// (Cloudflare), Bandsintown (403), Fever (no structured data) and TicketExpress (a
+/// listing frozen in 2020, with no venue on the page and no date beyond loose prose, so
 /// nothing can say where or when its events are) are deliberately not scraped.
 /// Portal-sourced events are published immediately (deterministic data, like
 /// the cinema sync). Only events this agent created (source = "agent:*") are
@@ -620,6 +622,7 @@ public partial class EventSync(
     {
         "jsonld-listing" => FromJsonLdListingAsync(source),
         "jsonld-detail" => FromJsonLdDetailsAsync(source),
+        "prose-detail" => FromProseDetailsAsync(source),
         _ => throw new InvalidOperationException($"Unknown source kind '{source.Kind}'"),
     };
 
@@ -647,6 +650,57 @@ public partial class EventSync(
                 string? ogImage = OgContent(html, "og:image");
                 events.AddRange(ExtractJsonLdEvents(html, pageUrl: link)
                     .Select(ev => ev.ImageUrl is null ? ev with { ImageUrl = ogImage } : ev));
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"  ! {source.Name} {link}: {ex.Message}");
+            }
+        }
+
+        return events;
+    }
+
+    /// <summary>
+    /// Listing page links to detail pages that state the event only as prose (TuBoleta):
+    /// the model reads each page into its shows (<see cref="TicketPagePrompt"/>, every
+    /// date and venue checked against the page). Such a page carries no coordinates, so
+    /// the venue is what places the event — looked up on Google inside the city
+    /// rectangle, like any event without them. Without a model there is nothing to read
+    /// with, which is the free pass: the source yields nothing until a paid one.
+    /// </summary>
+    private async Task<List<ScrapedEvent>> FromProseDetailsAsync(EventSourceConfig source)
+    {
+        if (enricher is null)
+        {
+            Console.WriteLine($"  {source.Name}: sin modelo, se lee en un pase con --paid");
+            return [];
+        }
+
+        string listing = await FetchAsync(source.Url);
+        var baseUri = new Uri(source.Url);
+        var events = new List<ScrapedEvent>();
+        foreach (string link in Regex.Matches(listing, source.LinkPattern)
+                     .Select(m => new Uri(baseUri, m.Groups[1].Value).AbsoluteUri)
+                     .Distinct()
+                     .Take(config.MaxPerSource))
+        {
+            try
+            {
+                string html = await FetchAsync(link);
+                string text = WebFiles.ReadableText(html);
+                if (text.Length > config.Venues.MaxTextCharacters)
+                {
+                    text = text[..config.Venues.MaxTextCharacters];
+                }
+
+                string? ogImage = OgContent(html, "og:image");
+                foreach (TicketEvent show in await enricher.ReadTicketPageAsync(source.Name, link, text))
+                {
+                    events.Add(new ScrapedEvent(
+                        show.Name, link,
+                        show.Date.ToDateTime(show.Time ?? TimeOnly.MinValue), null,
+                        show.Venue, null, show.Description, ogImage));
+                }
             }
             catch (Exception ex)
             {
