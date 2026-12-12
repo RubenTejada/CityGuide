@@ -31,6 +31,46 @@ export const SOCIAL_ACCOUNTS: SocialAccount[] = [
   },
 ];
 
+export type InstagramProfile = { handle: string; url: string };
+
+/** Path segments of instagram.com that name a post, a reel or a story rather
+ * than an account — the same list the agent's `InstagramFeeds` refuses. */
+const NOT_AN_ACCOUNT = new Set([
+  "p", "reel", "reels", "stories", "explore", "tv", "s", "accounts", "direct", "about",
+]);
+
+/**
+ * The Instagram account a value names, or null when it names none. A place's
+ * "instagram" field holds whatever the editor typed — a bare handle, "@cuenta"
+ * or the address of the profile — and the agent reads all three
+ * (`InstagramFeeds.HandleOf`), so the page has to as well. Anything else (a
+ * real site, a single post) is not a profile and gets no link.
+ */
+export function instagramProfile(
+  value: string | null | undefined,
+): InstagramProfile | null {
+  let candidate = (value ?? "").trim();
+  if (!candidate) return null;
+
+  if (candidate.includes("/")) {
+    let url: URL;
+    try {
+      url = new URL(candidate.includes("://") ? candidate : `https://${candidate}`);
+    } catch {
+      return null;
+    }
+    const host = url.hostname.toLowerCase().replace(/^www\./, "");
+    if (host !== "instagram.com" && host !== "instagr.am") return null;
+    candidate = url.pathname.split("/").filter(Boolean)[0] ?? "";
+    if (NOT_AN_ACCOUNT.has(candidate.toLowerCase())) return null;
+  }
+
+  const handle = candidate.replace(/^@/, "").toLowerCase();
+  return /^[a-z0-9._]{1,30}$/.test(handle)
+    ? { handle, url: `https://www.instagram.com/${handle}/` }
+    : null;
+}
+
 export type ShareTarget = {
   id: "whatsapp" | "facebook" | "x" | "telegram";
   href: string;

@@ -224,14 +224,15 @@ public class EventSourceConfig
 {
     public string Name { get; set; } = "";
 
-    /// <summary>Parsing strategy: "jsonld-listing" or "jsonld-detail".</summary>
+    /// <summary>Parsing strategy: "jsonld-listing", "jsonld-detail" or "prose-detail"
+    /// (read by the model, so only on a paid pass).</summary>
     public string Kind { get; set; } = "jsonld-listing";
 
     /// <summary>Listing page URL.</summary>
     public string Url { get; set; } = "";
 
     /// <summary>Regex whose group 1 captures detail-page links in the listing
-    /// (kind "jsonld-detail").</summary>
+    /// (kinds "jsonld-detail" and "prose-detail").</summary>
     public string LinkPattern { get; set; } = "";
 
     /// <summary>
@@ -335,8 +336,8 @@ public class AzureOpenAiConfig
 
     public string ApiVersion { get; set; } = "2024-10-21";
 
-    /// <summary>Optional. Empty = keyless auth via DefaultAzureCredential
-    /// (Azure CLI locally, managed identity in Azure).</summary>
+    /// <summary>Optional. Empty = keyless auth, the Azure CLI login first
+    /// (locally and on the GitHub runner), else a managed identity.</summary>
     public string ApiKey { get; set; } = "";
 }
 

@@ -198,8 +198,6 @@ public class CityGuideSeeder : INotificationAsyncHandler<UmbracoApplicationStart
 
         bool banksSeeded = EnsureBanksSeeded();
 
-        bool eventsSeeded = EnsureEventsSeeded();
-
         bool atraccionesSeeded = EnsureAtraccionesSeeded();
 
         bool baresSeeded = EnsureBaresSeeded();
@@ -226,7 +224,6 @@ public class CityGuideSeeder : INotificationAsyncHandler<UmbracoApplicationStart
                 || logosRestored
                 || agentConfigSeeded
                 || thingsToDoMigrated
-                || eventsSeeded
                 || atraccionesSeeded
                 || baresSeeded
                 || cinemasSeeded
@@ -463,16 +460,6 @@ public class CityGuideSeeder : INotificationAsyncHandler<UmbracoApplicationStart
 
         IContent eventos = CreateContent("Eventos", city.Id, "eventsPage");
         _contentService.Save(eventos);
-        IContent evento = CreateContent("Festival Gastronómico Dominicano", eventos.Id, "eventItem");
-        SetSeedValue(evento, "description", "Una semana dedicada a la cocina dominicana con los mejores chefs de la ciudad.");
-        SetSeedValue(evento, "startDate", new DateTime(2026, 10, 5, 18, 0, 0));
-        SetSeedValue(evento, "endDate", new DateTime(2026, 10, 11, 23, 0, 0));
-        SetSeedValue(evento, "venueName", "Plaza España");
-        SetSeedValue(evento, "address", "Plaza España, Zona Colonial");
-        SetSeedValue(evento, "latitude", 18.4773m);
-        SetSeedValue(evento, "longitude", -69.8822m);
-        SetSeedValue(evento, "category", "Gastronomía");
-        _contentService.Save(evento);
 
         IContent queHacer = CreateContent("Qué Hacer", city.Id, "thingsToDoPage");
         SetSeedValue(queHacer, "intro", ThingsToDoIntro);
@@ -2373,209 +2360,12 @@ public class CityGuideSeeder : INotificationAsyncHandler<UmbracoApplicationStart
         return true;
     }
 
-    private sealed record SeedEvent(
-        string Name, string Category, string Description,
-        DateTime Start, DateTime End, string Venue, string Address,
-        decimal Latitude, decimal Longitude,
-        string? Website = null, string? Phone = null, string? Photo = null);
-
-    private static readonly SeedEvent[] Events =
-    [
-        new("Concierto de Merengue en el Malecón", "Música",
-            "Gran tarima libre de costo con orquestas de merengue y bachata frente al mar Caribe.",
-            new DateTime(2026, 9, 12, 19, 0, 0), new DateTime(2026, 9, 12, 23, 30, 0),
-            "Malecón de Santo Domingo", "Av. George Washington", 18.4636m, -69.8990m, Photo: "merengue-malecon.jpg"),
-        new("Feria del Libro Santo Domingo", "Arte y Cultura",
-            "La cita anual de la literatura dominicana e internacional: presentaciones, firmas de autores y actividades infantiles.",
-            new DateTime(2026, 9, 24, 10, 0, 0), new DateTime(2026, 10, 4, 21, 0, 0),
-            "Plaza de la Cultura", "Av. Máximo Gómez esq. Pedro Henríquez Ureña", 18.4708m, -69.9105m, Photo: "feria-libro.jpg"),
-        new("Ballet Nacional Dominicano: Gala de Temporada", "Teatro y Danza",
-            "Gala de clausura de temporada con obras clásicas y contemporáneas del repertorio nacional.",
-            new DateTime(2026, 10, 17, 20, 30, 0), new DateTime(2026, 10, 18, 22, 30, 0),
-            "Teatro Nacional Eduardo Brito", "Av. Máximo Gómez 35, Plaza de la Cultura", 18.4703m, -69.9120m, Photo: "ballet-nacional.jpg"),
-        new("Maratón Ciudad Colonial 10K", "Deportes",
-            "Carrera 10K y 5K por las calles históricas de la Ciudad Colonial. Inscripción abierta hasta una semana antes.",
-            new DateTime(2026, 10, 25, 6, 0, 0), new DateTime(2026, 10, 25, 11, 0, 0),
-            "Parque Colón", "Calle El Conde, Ciudad Colonial", 18.4734m, -69.8849m, Photo: "maraton-10k.jpg"),
-        new("Festival de Jazz de Santo Domingo", "Música",
-            "Tres noches de jazz con artistas locales e invitados internacionales en un ambiente al aire libre.",
-            new DateTime(2026, 11, 6, 19, 0, 0), new DateTime(2026, 11, 8, 23, 0, 0),
-            "Plaza España", "Plaza España, Ciudad Colonial", 18.4773m, -69.8822m, Photo: "festival-jazz.jpg"),
-        new("Expo Artesanía Dominicana", "Ferias y Exposiciones",
-            "Exposición y venta de artesanía en ámbar, larimar, cerámica y madera de artesanos de todo el país.",
-            new DateTime(2026, 11, 13, 10, 0, 0), new DateTime(2026, 11, 15, 20, 0, 0),
-            "Centro de Convenciones del MIREX", "Av. Independencia, Centro de los Héroes", 18.4520m, -69.9126m, Photo: "expo-artesania.jpg"),
-        new("Serie del Béisbol Invernal: Licey vs. Escogido", "Deportes",
-            "El clásico eterno del béisbol dominicano en el inicio de la temporada invernal.",
-            new DateTime(2026, 11, 21, 19, 30, 0), new DateTime(2026, 11, 21, 23, 0, 0),
-            "Estadio Quisqueya Juan Marichal", "Av. Tiradentes, Ensanche La Fe", 18.4830m, -69.9092m, Photo: "beisbol-invernal.jpg"),
-        new("Encendido del Árbol de Navidad", "Ferias y Exposiciones",
-            "Encendido navideño con villancicos, food trucks y actividades para toda la familia.",
-            new DateTime(2026, 12, 1, 18, 0, 0), new DateTime(2026, 12, 1, 22, 0, 0),
-            "Plaza de la Bandera", "Av. 27 de Febrero esq. Luperón", 18.4560m, -69.9670m, Photo: "arbol-navidad.jpg"),
-        new("Concierto Sinfónico de Navidad", "Música",
-            "La Orquesta Sinfónica Nacional interpreta el repertorio navideño clásico y criollo.",
-            new DateTime(2026, 12, 18, 20, 30, 0), new DateTime(2026, 12, 18, 22, 30, 0),
-            "Teatro Nacional Eduardo Brito", "Av. Máximo Gómez 35, Plaza de la Cultura", 18.4703m, -69.9120m,
-            Phone: "809-687-3191", Photo: "sinfonico-navidad.jpg"),
-        // Conciertos, espectáculos y obras de teatro
-        new("Juan Luis Guerra en Concierto", "Conciertos",
-            "El máximo exponente de la música dominicana presenta sus éxitos junto a 4.40 en una noche única.",
-            new DateTime(2026, 11, 28, 20, 30, 0), new DateTime(2026, 11, 28, 23, 59, 0),
-            "Estadio Olímpico Félix Sánchez", "Av. John F. Kennedy, Centro Olímpico", 18.4855m, -69.9179m,
-            Website: "https://www.uepatickets.com", Photo: "juan-luis-guerra.jpg"),
-        new("Romeo Santos: Fórmula Tour", "Conciertos",
-            "El Rey de la Bachata regresa a Santo Domingo con su gira internacional.",
-            new DateTime(2026, 12, 12, 20, 0, 0), new DateTime(2026, 12, 12, 23, 59, 0),
-            "Estadio Quisqueya Juan Marichal", "Av. Tiradentes, Ensanche La Fe", 18.4830m, -69.9092m,
-            Website: "https://www.uepatickets.com", Photo: "romeo-santos.jpg"),
-        new("Navidad Merenguera: Milly Quezada y Los Hermanos Rosario", "Conciertos",
-            "Concierto navideño al aire libre con dos leyendas del merengue frente al mar.",
-            new DateTime(2026, 12, 20, 19, 0, 0), new DateTime(2026, 12, 20, 23, 0, 0),
-            "Anfiteatro Plaza Juan Barón", "Av. George Washington, Malecón", 18.4600m, -69.8930m,
-            Website: "https://www.tuboleta.com.do", Photo: "navidad-merenguera.jpg"),
-        new("La Casa de Bernarda Alba", "Teatro y Danza",
-            "La obra maestra de Federico García Lorca puesta en escena por la Compañía Nacional de Teatro.",
-            new DateTime(2026, 9, 18, 20, 30, 0), new DateTime(2026, 9, 20, 22, 30, 0),
-            "Palacio de Bellas Artes", "Av. Máximo Gómez esq. Independencia", 18.4666m, -69.9026m,
-            Phone: "809-687-0504", Photo: "bernarda-alba.jpg"),
-        new("Don Juan Tenorio", "Teatro y Danza",
-            "El clásico de Zorrilla en temporada de Día de los Muertos, montaje de la Sala Ravelo.",
-            new DateTime(2026, 10, 31, 20, 30, 0), new DateTime(2026, 11, 2, 22, 30, 0),
-            "Sala Ravelo, Teatro Nacional", "Av. Máximo Gómez 35, Plaza de la Cultura", 18.4703m, -69.9120m,
-            Phone: "809-687-3191", Photo: "don-juan-tenorio.jpg"),
-        new("Ópera: Carmen de Bizet", "Teatro y Danza",
-            "Producción completa de la ópera Carmen con solistas internacionales, coro y orquesta en vivo.",
-            new DateTime(2026, 12, 5, 20, 0, 0), new DateTime(2026, 12, 6, 22, 30, 0),
-            "Teatro Nacional Eduardo Brito", "Av. Máximo Gómez 35, Plaza de la Cultura", 18.4703m, -69.9120m,
-            Phone: "809-687-3191", Photo: "opera-carmen.jpg"),
-        new("Noche de Comedia Dominicana", "Espectáculos",
-            "Los mejores comediantes del país en una noche de stand-up para reír sin parar.",
-            new DateTime(2026, 10, 9, 21, 0, 0), new DateTime(2026, 10, 9, 23, 30, 0),
-            "Teatro La Fiesta, Hotel Jaragua", "Av. George Washington 367", 18.4620m, -69.9080m,
-            Website: "https://www.uepatickets.com", Phone: "809-221-2222", Photo: "noche-comedia.jpg"),
-        new("Circo Fantástico Internacional", "Espectáculos",
-            "Acróbatas, malabaristas y payasos de gira internacional bajo la gran carpa. Funciones diarias.",
-            new DateTime(2026, 10, 30, 18, 0, 0), new DateTime(2026, 11, 8, 21, 0, 0),
-            "Carpa junto a Sambil Santo Domingo", "Av. John F. Kennedy esq. Paseo de los Aviadores", 18.4829m, -69.9410m,
-            Website: "https://www.tuboleta.com.do", Photo: "circo-fantastico.jpg"),
-    ];
-
-    /// <summary>
-    /// Seeds the event catalog (with categories) under Santo Domingo's "Eventos" page.
-    /// Idempotent per event: only creates the seed events whose name is missing, so new
-    /// entries added to <see cref="Events"/> reach existing installations. Also backfills
-    /// the "category" and photo of pre-existing seed events that lack them.
-    /// </summary>
-    private bool EnsureEventsSeeded()
-    {
-        IContent? site = _contentService.GetRootContent().FirstOrDefault(c => c.ContentType.Alias == "site");
-        if (site is null)
-        {
-            return false;
-        }
-
-        IContent? eventos = Descendant(site, "city", "Santo Domingo") is { } city
-            ? Descendant(city, "eventsPage", "Eventos")
-            : null;
-        if (eventos is null)
-        {
-            return false;
-        }
-
-        List<IContent> existing = _contentService
-            .GetPagedChildren(eventos.Id, 0, 500, out _, null, null, null, false)
-            .Where(c => c.ContentType.Alias == "eventItem")
-            .ToList();
-
-        bool changed = false;
-
-        // Seed photo per event name; the festival is created in SeedContent, not in Events.
-        Dictionary<string, string> photosByName = Events
-            .Where(s => s.Photo is not null)
-            .ToDictionary(s => s.Name, s => s.Photo!);
-        photosByName["Festival Gastronómico Dominicano"] = "festival-gastronomico.jpg";
-
-        IMedia? photoFolder = null;
-        IMedia PhotoFolder() => photoFolder ??= GetOrCreateRootMediaFolder("Eventos");
-
-        // Backfill the category on seeded events that lack one, by name. Only the
-        // events seeded here have a known category: the agent's imported events get
-        // theirs from the event sync, and a blanket value here would relabel every
-        // one of them (they all read "Gastronomía" until this stopped doing that).
-        Dictionary<string, string> categoriesByName = Events.ToDictionary(s => s.Name, s => s.Category);
-        foreach (IContent item in existing.Where(c => string.IsNullOrEmpty(c.GetValue<string>("category"))))
-        {
-            if (!categoriesByName.TryGetValue(item.Name!, out string? category))
-            {
-                continue;
-            }
-
-            SetSeedValue(item, "category", category);
-            _contentService.Save(item);
-            changed = true;
-        }
-
-        // Backfill the photo on pre-existing events that lack one.
-        foreach (IContent item in existing.Where(c => string.IsNullOrEmpty(c.GetValue<string>("photo"))))
-        {
-            if (!photosByName.TryGetValue(item.Name!, out string? file))
-            {
-                continue;
-            }
-
-            string? photoValue = CreateSeedMedia(PhotoFolder(), $"Foto {item.Name}", $"events/{file}");
-            if (photoValue is null)
-            {
-                continue;
-            }
-
-            _logger.LogInformation("CityGuide: adding photo to event '{Name}'", item.Name);
-            SetSeedValue(item, "photo", photoValue);
-            _contentService.Save(item);
-            changed = true;
-        }
-
-        HashSet<string> existingNames = existing.Select(c => c.Name!).ToHashSet();
-        foreach (SeedEvent seed in Events.Where(s => !existingNames.Contains(s.Name)))
-        {
-            _logger.LogInformation("CityGuide: seeding event '{Name}'", seed.Name);
-            IContent evento = CreateContent(seed.Name, eventos.Id, "eventItem");
-            SetSeedValue(evento, "description", seed.Description);
-            SetSeedValue(evento, "startDate", seed.Start);
-            SetSeedValue(evento, "endDate", seed.End);
-            SetSeedValue(evento, "venueName", seed.Venue);
-            SetSeedValue(evento, "address", seed.Address);
-            SetSeedValue(evento, "latitude", seed.Latitude);
-            SetSeedValue(evento, "longitude", seed.Longitude);
-            SetSeedValue(evento, "category", seed.Category);
-            if (seed.Website is not null)
-            {
-                SetSeedValue(evento, "website", seed.Website);
-            }
-            if (seed.Phone is not null)
-            {
-                SetSeedValue(evento, "phone", seed.Phone);
-            }
-            if (seed.Photo is not null
-                && CreateSeedMedia(PhotoFolder(), $"Foto {seed.Name}", $"events/{seed.Photo}") is { } newPhoto)
-            {
-                SetSeedValue(evento, "photo", newPhoto);
-            }
-            _contentService.Save(evento);
-            changed = true;
-        }
-
-        if (changed)
-        {
-            // Safe as a branch publish: the events sync publishes what it creates, so
-            // nothing under here is deliberately held back as a draft. The remaining
-            // branch publishes are the same — each covers a subtree this method just
-            // created, never one the agent may already have written drafts into.
-            _contentService.PublishBranch(eventos, PublishBranchFilter.IncludeUnpublished, SeededCultures(eventos));
-        }
-        return changed;
-    }
+    // No sample events are seeded. The seventeen this step used to create (and recreate
+    // whenever one went missing) were invented — "Romeo Santos: Fórmula Tour", a
+    // Juan Luis Guerra night at the Estadio Olímpico, a jazz festival, a 10K — with
+    // dates, venues and ticket links that looked real, and the daily article
+    // recommended them as coming events for three months. The events section is filled
+    // by the event sync from the portals, and by an editor.
 
     // ---- Company chains (empresa -> sucursales), shared by banks/supermarkets/pharmacies ----
 

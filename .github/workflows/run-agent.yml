@@ -484,6 +484,26 @@ jobs:
           exec 2> >(tee -a "$RUNNER_TEMP/agent-errors.log" >&2)
           dotnet run -c Release -- --paid --daily-articles --apply
 
+      # The ticket portals the free pass cannot read: TuBoleta, which sells the biggest
+      # shows in the country, states each one as prose on a Wix page — no JSON-LD, no
+      # coordinates — so the model reads the page ("prose-detail") and Google places the
+      # venue inside each city's rectangle. "--section eventos" selects the event syncs
+      # and nothing else: no discovery run, cinema sync or backfill lives under it. The
+      # free pass above has already imported every event that states coordinates, so
+      # what this step looks up on Google is only what is new on those pages — a few
+      # searches a week — and the model reads about ten pages per run.
+      - name: Import the events stated as prose
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        working-directory: CityGuide.Agent
+        env:
+          Umbraco__BaseUrl: https://quehacerrd-cms.azurewebsites.net
+          Umbraco__ClientSecret: ${{ secrets.UMBRACO_AGENT_CLIENT_SECRET }}
+          Google__ApiKey: ${{ secrets.GOOGLE_API_KEY }}
+        run: |
+          # Every error line the agent prints also lands here, for the daily report.
+          exec 2> >(tee -a "$RUNNER_TEMP/agent-errors.log" >&2)
+          dotnet run -c Release -- --paid --section eventos
+
       # The article just written, on Facebook and Instagram while it is news. Free. Both
       # crons run it: "Publicaciones ya hechas" keeps the article from going out twice,
       # and the second run posts the one the first could not.
@@ -581,5 +601,11 @@ jobs:
             done
           done
           send=""
-          if [ -n "$Report__SmtpPassword" ]; then send="--apply"; fi
+          if [ -n "$Report__SmtpPassword" ]; then
+            send="--apply"
+          else
+            # Said out loud: for weeks the report went only to the summary page and the
+            # run still came out green, so nobody noticed it was never emailed.
+            echo "::warning title=Reporte diario sin enviar::Faltan los secretos SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD y SMTP_FROM; el reporte solo queda en el resumen de esta corrida."
+          fi
           dotnet run -c Release -- --daily-report --since "$since" --errors "$errors" --runs "$runs" $send

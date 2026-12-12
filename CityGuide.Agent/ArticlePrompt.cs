@@ -199,7 +199,7 @@ public static class ArticlePlanPrompt
             Artículos ya publicados en la ciudad, el más reciente primero (fecha · categoría · título):
             {(brief.RecentArticles.Count == 0 ? "(ninguno)" : string.Join("\n", brief.RecentArticles.Select(t => $"- {t}")))}
 
-            Temas elegidos hoy para otras ciudades:
+            Temas que hoy no puedes elegir (los de otras ciudades, y los ya rechazados aquí):
             {(brief.TopicsToday.Count == 0 ? "(ninguno)" : string.Join("\n", brief.TopicsToday.Select(t => $"- {t}")))}
             """;
     }

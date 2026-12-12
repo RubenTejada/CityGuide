@@ -3,10 +3,13 @@ using System.Text.RegularExpressions;
 
 namespace CityGuide.Agent;
 
+/// <param name="City">The city a source names for the event when it states no
+/// coordinates — a ticket page read by the model. An event naming another city is not
+/// ours, whatever Google finds under its venue's name inside this one.</param>
 public record ScrapedEvent(
     string Name, string Url, DateTime Start, DateTime? End,
     string? Venue, string? Address, string? Description, string? ImageUrl = null,
-    double? Latitude = null, double? Longitude = null);
+    double? Latitude = null, double? Longitude = null, string? City = null);
 
 /// <summary>
 /// Keeps the "Eventos" section in sync with public event portals. Sources are
@@ -14,13 +17,15 @@ public record ScrapedEvent(
 ///  - "jsonld-listing": schema.org Event objects embedded in the listing page
 ///    itself (Eventbrite).
 ///  - "jsonld-detail": listing page links to detail pages that carry an Event
-///    JSON-LD block (TodoTickets).
+///    JSON-LD block (TodoTickets, AllEvents).
+///  - "prose-detail": listing page links to detail pages that state the event as
+///    prose only (TuBoleta), read by the model and checked against the page.
 /// Every portal lists the whole country, so an event is only imported once its
 /// location is inside the city being synced — see <see cref="EventVenues"/>,
 /// which also turns the venue into a place of the portal (a bar, an attraction)
-/// and gives the event the coordinates that put it on the map. TuBoleta (dates
-/// loaded by JavaScript), Uepa Tickets (Cloudflare) and TicketExpress (a listing
-/// frozen in 2020, with no venue on the page and no date beyond loose prose, so
+/// and gives the event the coordinates that put it on the map. Uepa Tickets
+/// (Cloudflare), Bandsintown (403), Fever (no structured data) and TicketExpress (a
+/// listing frozen in 2020, with no venue on the page and no date beyond loose prose, so
 /// nothing can say where or when its events are) are deliberately not scraped.
 /// Portal-sourced events are published immediately (deterministic data, like
 /// the cinema sync). Only events this agent created (source = "agent:*") are
@@ -149,6 +154,7 @@ public partial class EventSync(
                     // portals keep cancelled/postponed events listed for refunds
                     !ev.Name.Contains("cancelado", StringComparison.OrdinalIgnoreCase)
                     && !ev.Name.Contains("pospuesto", StringComparison.OrdinalIgnoreCase)
+                    && !IsTestListing(ev.Name)
                     // already in CMS, or same event seen via another portal
                     && !byUrl.ContainsKey(ev.Url)
                     && byNameDate.Add(NameDateKey(ev.Name, ev.Start))),
@@ -620,6 +626,7 @@ public partial class EventSync(
     {
         "jsonld-listing" => FromJsonLdListingAsync(source),
         "jsonld-detail" => FromJsonLdDetailsAsync(source),
+        "prose-detail" => FromProseDetailsAsync(source),
         _ => throw new InvalidOperationException($"Unknown source kind '{source.Kind}'"),
     };
 
@@ -647,6 +654,57 @@ public partial class EventSync(
                 string? ogImage = OgContent(html, "og:image");
                 events.AddRange(ExtractJsonLdEvents(html, pageUrl: link)
                     .Select(ev => ev.ImageUrl is null ? ev with { ImageUrl = ogImage } : ev));
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"  ! {source.Name} {link}: {ex.Message}");
+            }
+        }
+
+        return events;
+    }
+
+    /// <summary>
+    /// Listing page links to detail pages that state the event only as prose (TuBoleta):
+    /// the model reads each page into its shows (<see cref="TicketPagePrompt"/>, every
+    /// date and venue checked against the page). Such a page carries no coordinates, so
+    /// the venue is what places the event — looked up on Google inside the city
+    /// rectangle, like any event without them. Without a model there is nothing to read
+    /// with, which is the free pass: the source yields nothing until a paid one.
+    /// </summary>
+    private async Task<List<ScrapedEvent>> FromProseDetailsAsync(EventSourceConfig source)
+    {
+        if (enricher is null)
+        {
+            Console.WriteLine($"  {source.Name}: sin modelo, se lee en un pase con --paid");
+            return [];
+        }
+
+        string listing = await FetchAsync(source.Url);
+        var baseUri = new Uri(source.Url);
+        var events = new List<ScrapedEvent>();
+        foreach (string link in Regex.Matches(listing, source.LinkPattern)
+                     .Select(m => new Uri(baseUri, m.Groups[1].Value).AbsoluteUri)
+                     .Distinct()
+                     .Take(config.MaxPerSource))
+        {
+            try
+            {
+                string html = await FetchAsync(link);
+                string text = WebFiles.ReadableText(html);
+                if (text.Length > config.Venues.MaxTextCharacters)
+                {
+                    text = text[..config.Venues.MaxTextCharacters];
+                }
+
+                string? ogImage = OgContent(html, "og:image");
+                foreach (TicketEvent show in await enricher.ReadTicketPageAsync(source.Name, link, text))
+                {
+                    events.Add(new ScrapedEvent(
+                        show.Name, link,
+                        show.Date.ToDateTime(show.Time ?? TimeOnly.MinValue), null,
+                        show.Venue, null, show.Description, ogImage, City: show.City));
+                }
             }
             catch (Exception ex)
             {
@@ -898,6 +956,17 @@ public partial class EventSync(
 
     private static DateTime? ParseCmsDate(string? value) =>
         DateTime.TryParse(value, out DateTime parsed) ? parsed : null;
+
+    /// <summary>
+    /// A listing a portal publishes to try its own checkout: TodoTickets put one called
+    /// "PRUEBA" at the Gran Teatro del Cibao, with a date, a venue and coordinates —
+    /// everything that makes an event look real. Only a name that is nothing but the
+    /// word is taken for one, so "Prueba de manejo" or a show titled "Test" by its
+    /// artist with anything else beside it still passes.
+    /// </summary>
+    private static bool IsTestListing(string name) =>
+        TextMatch.Normalize(name).Trim() is "prueba" or "test" or "evento de prueba"
+            or "evento prueba" or "prueba evento";
 
     private static string NameDateKey(string name, DateTime start) =>
         $"{Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9áéíóúñ]", "")}|{start:yyyyMMdd}";

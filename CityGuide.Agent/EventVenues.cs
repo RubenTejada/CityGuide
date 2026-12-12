@@ -58,6 +58,14 @@ public class EventVenues(
     /// </summary>
     public async Task<EventLocation> LocateAsync(ScrapedEvent ev, bool withVenue = true, bool inCity = false)
     {
+        // A venue name as plain as "Estadio Olímpico" is found inside Santiago's
+        // rectangle as well as the capital's: the city the source names has to be this
+        // one before the venue is asked about. Either of the two failing keeps it out.
+        if (ev.City is { Length: > 0 } stated && city is not null && !SameCity(stated, city.CityName))
+        {
+            return new EventLocation(false, null);
+        }
+
         if (Area is not { } area)
         {
             return new EventLocation(true, null);
@@ -89,6 +97,12 @@ public class EventVenues(
             return new EventLocation(true, null);
         }
     }
+
+    /// <summary>Whether a city named by a source is this one: "Santiago" is
+    /// "Santiago de los Caballeros", and "Santo Domingo Este" is in "Santo Domingo".
+    /// Every significant word of the shorter name has to be in the longer one.</summary>
+    private static bool SameCity(string stated, string cityName) =>
+        TextMatch.MatchesWords(stated, cityName) || TextMatch.MatchesWords(cityName, stated);
 
     /// <summary>
     /// The Google place this venue is, searched inside the city rectangle. Null

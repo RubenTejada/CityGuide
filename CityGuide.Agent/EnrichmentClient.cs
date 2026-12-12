@@ -63,6 +63,12 @@ public interface IEnrichmentClient
     Task<IReadOnlyList<AgendaEvent>> ReadAgendaAsync(
         string placeName, string cityName, string pageUrl, string pageText);
 
+    /// <summary>The shows a ticket portal's page sells, read from its prose: the date,
+    /// the hour and the venue, each checked against the page. Empty when the page sells
+    /// nothing with a date.</summary>
+    Task<IReadOnlyList<TicketEvent>> ReadTicketPageAsync(
+        string sourceName, string pageUrl, string pageText);
+
     /// <summary>The activities a place announces in its own Instagram publications,
     /// each with the publication it was read from. The captions and the pictures go
     /// together: it is the one step of the agent that looks at an image, because half

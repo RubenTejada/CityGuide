@@ -62,6 +62,9 @@ public partial class DailyArticles(
     /// Google News answers over two days, so yesterday's headline is today's too.</summary>
     private const int HeadlineDays = 14;
 
+    /// <summary>Plans asked for one city before giving up on a title it already has.</summary>
+    private const int MaxPlanAttempts = 2;
+
     /// <summary>Sections that hold no establishment a headline could name.</summary>
     private static readonly HashSet<string> NoNewPlaces = new(StringComparer.OrdinalIgnoreCase) { "eventos", "cines" };
 
@@ -201,67 +204,87 @@ public partial class DailyArticles(
         Console.WriteLine($"  {headlines.Count} titulares, {sections.Count} secciones, {events.Count} eventos próximos, "
             + $"{recommended.Resting} recomendados en los últimos {RestDays} días");
 
-        var brief = new ArticleBrief(
-            cityName, today, headlines, sections,
-            [.. events.Select(EventLine)],
-            [.. movies.Select(m => m.Name).Take(20)],
-            [.. articles.Take(RecentTitles).Select((a, i) => RecentLine(a, detailed: i < DetailedTitles))],
-            topicsToday);
-        ArticlePlan plan = await model.PlanArticleAsync(brief)
-            ?? throw new InvalidOperationException("el modelo no propuso ningún tema");
-        Console.WriteLine($"  tema: {plan.Topic}");
-        Console.WriteLine($"  enfoque: {plan.Angle}");
-        Console.WriteLine($"  secciones {string.Join(", ", plan.Sections)}; facilidades {string.Join(", ", plan.Facilities)}; "
-            + $"palabras {string.Join(", ", plan.Keywords)}; categoría {plan.Category}");
-        List<Headline> cited = [.. plan.Headlines.Select(i => headlines[i])];
-        foreach (Headline headline in cited)
+        // The planner is told every title the city already has, and still now and then
+        // proposes one of them again (a weekly karaoke night is on the agenda every week).
+        // The writer would overwrite that article, so the draft is refused; the topic is
+        // then named to the planner as taken and it is asked once more, rather than
+        // leaving the city without its article until the next cron.
+        var avoidTopics = new List<string>(topicsToday);
+        ArticlePlan plan;
+        List<Headline> cited;
+        List<ArticleCandidate> candidates;
+        ArticleDraft draft;
+        for (var attempt = 1; ; attempt++)
         {
-            Console.WriteLine($"  titular: {headline.Title} ({headline.Source})");
-        }
-
-        // The establishment a headline is about, when the portal does not have it.
-        var featured = new List<Guid>();
-        foreach (NewPlaceRequest wanted in plan.NewPlaces.Where(p => !NoNewPlaces.Contains(p.Section)))
-        {
-            if (places.FirstOrDefault(p => TextMatch.MatchesWords(wanted.Name, p.Name)) is { } stored)
+            var brief = new ArticleBrief(
+                cityName, today, headlines, sections,
+                [.. events.Select(EventLine)],
+                [.. movies.Select(m => m.Name).Take(20)],
+                [.. articles.Take(RecentTitles).Select((a, i) => RecentLine(a, detailed: i < DetailedTitles))],
+                avoidTopics);
+            plan = await model.PlanArticleAsync(brief)
+                ?? throw new InvalidOperationException("el modelo no propuso ningún tema");
+            Console.WriteLine($"  tema: {plan.Topic}");
+            Console.WriteLine($"  enfoque: {plan.Angle}");
+            Console.WriteLine($"  secciones {string.Join(", ", plan.Sections)}; facilidades {string.Join(", ", plan.Facilities)}; "
+                + $"palabras {string.Join(", ", plan.Keywords)}; categoría {plan.Category}");
+            cited = [.. plan.Headlines.Select(i => headlines[i])];
+            foreach (Headline headline in cited)
             {
-                featured.Add(stored.Id);
-                Console.WriteLine($"  {wanted.Name}: ya está en el portal ({stored.Path})");
-                continue;
+                Console.WriteLine($"  titular: {headline.Title} ({headline.Source})");
             }
 
-            string sectionPath = $"{cityPath}/{wanted.Section}";
-            if (!apply || createPlace is null)
+            // The establishment a headline is about, when the portal does not have it.
+            var featured = new List<Guid>();
+            foreach (NewPlaceRequest wanted in plan.NewPlaces.Where(p => !NoNewPlaces.Contains(p.Section)))
             {
-                Console.WriteLine($"  {wanted.Name}: no está en el portal; "
-                    + (createPlace is null ? "sin Google no se crea" : $"se buscaría en Google y se crearía en {sectionPath}"));
-                continue;
+                if (places.FirstOrDefault(p => TextMatch.MatchesWords(wanted.Name, p.Name)) is { } stored)
+                {
+                    featured.Add(stored.Id);
+                    Console.WriteLine($"  {wanted.Name}: ya está en el portal ({stored.Path})");
+                    continue;
+                }
+
+                string sectionPath = $"{cityPath}/{wanted.Section}";
+                if (!apply || createPlace is null)
+                {
+                    Console.WriteLine($"  {wanted.Name}: no está en el portal; "
+                        + (createPlace is null ? "sin Google no se crea" : $"se buscaría en Google y se crearía en {sectionPath}"));
+                    continue;
+                }
+
+                Console.WriteLine($"  {wanted.Name}: no está en el portal, se busca en Google");
+                if (await createPlace(sectionPath, wanted.Name) is { } id
+                    && await umbraco.GetPublishedItemAsync(id) is { } item)
+                {
+                    places.Add(item);
+                    featured.Add(id);
+                    Console.WriteLine($"  + {item.Name} ({item.Path})");
+                }
             }
 
-            Console.WriteLine($"  {wanted.Name}: no está en el portal, se busca en Google");
-            if (await createPlace(sectionPath, wanted.Name) is { } id
-                && await umbraco.GetPublishedItemAsync(id) is { } item)
+            candidates =
+                Candidates(plan, places, malls, events, movies, tours, featured, recommended, today);
+            if (candidates.Count < ArticleWritePrompt.MinItems)
             {
-                places.Add(item);
-                featured.Add(id);
-                Console.WriteLine($"  + {item.Name} ({item.Path})");
+                throw new InvalidOperationException($"solo {candidates.Count} candidato(s) para el tema");
             }
-        }
 
-        List<ArticleCandidate> candidates =
-            Candidates(plan, places, malls, events, movies, tours, featured, recommended, today);
-        if (candidates.Count < ArticleWritePrompt.MinItems)
-        {
-            throw new InvalidOperationException($"solo {candidates.Count} candidato(s) para el tema");
-        }
+            draft = await model.WriteArticleAsync(cityName, plan, cited, candidates)
+                ?? throw new InvalidOperationException("el modelo no devolvió un artículo publicable");
+            string title = draft.Title;
+            if (!articles.Any(a => a.Name.Equals(title, StringComparison.OrdinalIgnoreCase)))
+            {
+                break;
+            }
 
-        ArticleDraft draft = await model.WriteArticleAsync(cityName, plan, cited, candidates)
-            ?? throw new InvalidOperationException("el modelo no devolvió un artículo publicable");
-        if (articles.Any(a => a.Name.Equals(draft.Title, StringComparison.OrdinalIgnoreCase)))
-        {
-            // The writer would update the article that carries the title, overwriting a
-            // published one with today's.
-            throw new InvalidOperationException($"el título ya existe en la ciudad: {draft.Title}");
+            if (attempt == MaxPlanAttempts)
+            {
+                throw new InvalidOperationException($"el título ya existe en la ciudad: {title}");
+            }
+
+            Console.WriteLine($"  el título ya existe en la ciudad: {title}; se pide otro tema");
+            avoidTopics.Add($"{city.Name}: {plan.Topic} (ya publicado como «{title}»: elige otro asunto)");
         }
 
         List<(ArticleItem Item, ArticleCandidate Candidate)> chosen =

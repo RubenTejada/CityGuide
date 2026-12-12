@@ -1165,6 +1165,91 @@ if (args.Contains("--regroup-malls"))
 // recycle bin, and only copies the agent created are ever recycled. A copy with children
 // is left alone and reported. Prints the plan and changes nothing without --apply.
 // Duplicated plazas are not this pass's business: --regroup-malls owns them.
+// Maintenance: take a recommendation out of every article that makes it
+// ("--drop-from-articles <ruta>[,<ruta>] [--apply]"), for a node that turns out not to be real —
+// the seeded "Romeo Santos: Fórmula Tour" was recommended as a coming concert by five
+// daily articles. Each language's body loses the block that links to the node (its
+// heading, picture, paragraph and link, see ArticleSections), and an article whose
+// cover was that block's picture takes the next one it shows. Run it before the node is
+// recycled: its English address is read from the node. A mention of the name left in
+// the rest of the article is printed for a person to rewrite. Plan until --apply.
+if (args.Contains("--drop-from-articles"))
+{
+    string? dropPath = args.SkipWhile(a => a != "--drop-from-articles").Skip(1).FirstOrDefault();
+    if (string.IsNullOrWhiteSpace(dropPath) || dropPath.StartsWith("--", StringComparison.Ordinal))
+    {
+        Console.Error.WriteLine("--drop-from-articles necesita la ruta del nodo. Ejemplo: dotnet run -- "
+            + "--drop-from-articles /santo-domingo/eventos/romeo-santos-formula-tour");
+        return 1;
+    }
+
+    // Several nodes at once, comma-separated: every article is read once for all of them.
+    var linked = new List<string>();
+    foreach (string path in dropPath.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+    {
+        string spanishPath = $"/{path.Trim('/')}/";
+        linked.AddRange([spanishPath, $"/en{spanishPath}"]);
+        if (await umbraco.GetContentByPathAsync(spanishPath) is { } dropNode
+            && await umbraco.GetPublishedItemAsync(dropNode.Id, ContentCultures.English) is { } englishNode)
+        {
+            linked.Add(englishNode.Path);
+        }
+    }
+
+    bool applyDrop = args.Contains("--apply");
+    var droppedFrom = 0;
+    foreach (string culture in new[] { ContentCultures.Spanish, ContentCultures.English })
+    {
+        foreach (UmbracoClient.PublishedNode article in await umbraco.GetPublishedNodesAsync("article", culture))
+        {
+            if (article.Text.GetValueOrDefault("body") is not { } body
+                || ArticleSections.Drop(body, linked) is not { Count: > 0 } removals)
+            {
+                continue;
+            }
+
+            droppedFrom++;
+            string newBody = removals[^1].Body;
+            var values = new List<object> { new { alias = "body", value = (object?)newBody } };
+            Console.WriteLine($"\n{article.Path} ({culture})");
+            foreach (ArticleSections.Removal removal in removals)
+            {
+                Console.WriteLine($"  - ## {removal.Heading}");
+            }
+
+            // The cover is shared by both languages, so the Spanish write is the one that
+            // moves it; the English side shows the same pictures in the same order.
+            string? cover = article.Text.GetValueOrDefault("heroImageUrl");
+            if (culture == ContentCultures.Spanish && cover is not null
+                && removals.Any(r => r.Image == cover))
+            {
+                string next = ArticleSections.FirstImage(newBody) ?? "";
+                values.Add(new { alias = "heroImageUrl", value = (object?)next });
+                Console.WriteLine($"  portada: {(next.Length > 0 ? next : "ninguna")}");
+            }
+
+            foreach (string heading in removals.Select(r => r.Heading).Distinct())
+            {
+                string firstWords = string.Join(' ', heading.Split(' ', ':').Where(w => w.Length > 0).Take(2));
+                if (newBody.Contains(firstWords, StringComparison.OrdinalIgnoreCase))
+                {
+                    Console.WriteLine($"  ! el artículo todavía nombra \"{firstWords}\" fuera de la sección");
+                }
+            }
+
+            if (applyDrop)
+            {
+                await umbraco.WriteCultureAsync(article.Id, article.Name, values, culture);
+            }
+        }
+    }
+
+    Console.WriteLine(applyDrop
+        ? $"\n{droppedFrom} artículo(s) corregido(s)"
+        : $"\n{droppedFrom} artículo(s) cambiarían (simulación; agrega --apply)");
+    return 0;
+}
+
 // Maintenance: send one node to the recycle bin ("--recycle-place <ruta> [--apply]"),
 // for the copy no rule can see — the same Google listing an earlier pass filed under a
 // second section, which the id dedupe now keeps from coming back but nothing removes.

@@ -17,7 +17,7 @@ import {
 } from "./i18n";
 import type { MenuGroup } from "./menu";
 import { canonicalPath } from "./sectionSlugs";
-import { SOCIAL_ACCOUNTS } from "./social";
+import { SOCIAL_ACCOUNTS, instagramProfile } from "./social";
 import { num, photoUrl, picked, text, type UmbracoItem } from "./umbraco";
 
 export const SITE_NAME = "QueHacerRD";
@@ -617,6 +617,16 @@ export function placeJsonLd({
   menu,
 }: PlaceJsonLdInput): JsonLd {
   const url = absoluteUrl(item.route.path);
+  // The venue's own site and its Instagram profile are both the venue elsewhere.
+  // A website that is that same profile is declared once.
+  const site = firstText(website ?? text(item, "website"));
+  const profile = instagramProfile(text(item, "instagram"));
+  const sameAs = [
+    site,
+    profile && instagramProfile(site)?.handle !== profile.handle
+      ? profile.url
+      : "",
+  ].filter(Boolean);
   return prune({
     "@context": "https://schema.org",
     "@type": type ?? businessType(item.route.path),
@@ -627,7 +637,7 @@ export function placeJsonLd({
       firstText(description ?? text(item, "description")) || undefined,
     image: absoluteImage(image ?? photoUrl(item)),
     telephone: firstText(phone ?? text(item, "phone")) || undefined,
-    sameAs: firstText(website ?? text(item, "website")) || undefined,
+    sameAs: sameAs.length > 1 ? sameAs : sameAs[0],
     address: postalAddress(text(item, "address"), cityName, country),
     geo: geo(item),
     openingHoursSpecification: openingHoursJsonLd(hours ?? text(item, "hours")),
