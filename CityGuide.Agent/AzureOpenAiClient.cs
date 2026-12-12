@@ -7,16 +7,26 @@ namespace CityGuide.Agent;
 
 /// <summary>
 /// Azure OpenAI enrichment client (chat completions with a forced function
-/// call). Authenticates without keys via DefaultAzureCredential: the Azure CLI
-/// login in development, the managed identity in production. Requires the
-/// "Cognitive Services OpenAI User" role on the Azure OpenAI account. An
-/// explicit ApiKey in config takes precedence when set.
+/// call). Authenticates without keys: the Azure CLI login — "az login" in
+/// development, the azure/login step on the GitHub runner — and a managed
+/// identity where there is no CLI. Requires the "Cognitive Services OpenAI User"
+/// role on the Azure OpenAI account. An explicit ApiKey in config takes
+/// precedence when set.
 /// </summary>
+/// <remarks>
+/// Not DefaultAzureCredential: it asks for a managed identity before the CLI, and a
+/// GitHub runner is an Azure VM whose metadata endpoint answers the probe with
+/// nothing usable. That answer is a failure, not an absence, so the chain stopped
+/// there ("ManagedIdentityCredential authentication failed: Value cannot be null.
+/// (Parameter 'bytes')") and every model call of the pass failed, on and off,
+/// while the CLI login that would have worked sat unused.
+/// </remarks>
 public class AzureOpenAiClient(HttpClient http, AzureOpenAiConfig config) : IEnrichmentClient
 {
     private static readonly string[] Scopes = ["https://cognitiveservices.azure.com/.default"];
 
-    private readonly TokenCredential _credential = new DefaultAzureCredential();
+    private readonly TokenCredential _credential =
+        new ChainedTokenCredential(new AzureCliCredential(), new ManagedIdentityCredential());
     private AccessToken _token;
 
     private async Task<string> GetTokenAsync()

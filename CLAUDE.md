@@ -1289,7 +1289,7 @@ URL segment (`/santo-domingo/restaurantes` and `/en/santo-domingo/restaurants`).
   pass cover a slice of the site and report the whole of it. And a pass over a few thousand
   nodes outlives the Azure login of the "Run agent" workflow: `azure/login` obtains an OIDC
   client assertion good for five minutes, and once the access token it bought expires an hour
-  in, `DefaultAzureCredential` cannot buy another (`AADSTS700024`). Nothing is lost — the pass
+  in, the CLI credential cannot buy another (`AADSTS700024`). Nothing is lost — the pass
   writes node by node and the next one resumes where it stopped — so a first full translation
   simply takes two runs.
 - **The frontend serves both from one tree.** Every route lives under `app/[lang]`, whose

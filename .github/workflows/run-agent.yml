@@ -581,5 +581,11 @@ jobs:
             done
           done
           send=""
-          if [ -n "$Report__SmtpPassword" ]; then send="--apply"; fi
+          if [ -n "$Report__SmtpPassword" ]; then
+            send="--apply"
+          else
+            # Said out loud: for weeks the report went only to the summary page and the
+            # run still came out green, so nobody noticed it was never emailed.
+            echo "::warning title=Reporte diario sin enviar::Faltan los secretos SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD y SMTP_FROM; el reporte solo queda en el resumen de esta corrida."
+          fi
           dotnet run -c Release -- --daily-report --since "$since" --errors "$errors" --runs "$runs" $send

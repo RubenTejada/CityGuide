@@ -335,8 +335,8 @@ public class AzureOpenAiConfig
 
     public string ApiVersion { get; set; } = "2024-10-21";
 
-    /// <summary>Optional. Empty = keyless auth via DefaultAzureCredential
-    /// (Azure CLI locally, managed identity in Azure).</summary>
+    /// <summary>Optional. Empty = keyless auth, the Azure CLI login first
+    /// (locally and on the GitHub runner), else a managed identity.</summary>
     public string ApiKey { get; set; } = "";
 }
 
