@@ -1166,7 +1166,7 @@ if (args.Contains("--regroup-malls"))
 // is left alone and reported. Prints the plan and changes nothing without --apply.
 // Duplicated plazas are not this pass's business: --regroup-malls owns them.
 // Maintenance: take a recommendation out of every article that makes it
-// ("--drop-from-articles <ruta> [--apply]"), for a node that turns out not to be real —
+// ("--drop-from-articles <ruta>[,<ruta>] [--apply]"), for a node that turns out not to be real —
 // the seeded "Romeo Santos: Fórmula Tour" was recommended as a coming concert by five
 // daily articles. Each language's body loses the block that links to the node (its
 // heading, picture, paragraph and link, see ArticleSections), and an article whose
@@ -1183,12 +1183,17 @@ if (args.Contains("--drop-from-articles"))
         return 1;
     }
 
-    dropPath = $"/{dropPath.Trim('/')}/";
-    var linked = new List<string> { dropPath, $"/en{dropPath}" };
-    if (await umbraco.GetContentByPathAsync(dropPath) is { } dropNode
-        && await umbraco.GetPublishedItemAsync(dropNode.Id, ContentCultures.English) is { } englishNode)
+    // Several nodes at once, comma-separated: every article is read once for all of them.
+    var linked = new List<string>();
+    foreach (string path in dropPath.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
     {
-        linked.Add(englishNode.Path);
+        string spanishPath = $"/{path.Trim('/')}/";
+        linked.AddRange([spanishPath, $"/en{spanishPath}"]);
+        if (await umbraco.GetContentByPathAsync(spanishPath) is { } dropNode
+            && await umbraco.GetPublishedItemAsync(dropNode.Id, ContentCultures.English) is { } englishNode)
+        {
+            linked.Add(englishNode.Path);
+        }
     }
 
     bool applyDrop = args.Contains("--apply");
