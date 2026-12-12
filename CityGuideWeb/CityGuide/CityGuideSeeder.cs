@@ -2424,11 +2424,10 @@ public class CityGuideSeeder : INotificationAsyncHandler<UmbracoApplicationStart
             new DateTime(2026, 11, 28, 20, 30, 0), new DateTime(2026, 11, 28, 23, 59, 0),
             "Estadio Olímpico Félix Sánchez", "Av. John F. Kennedy, Centro Olímpico", 18.4855m, -69.9179m,
             Website: "https://www.uepatickets.com", Photo: "juan-luis-guerra.jpg"),
-        new("Romeo Santos: Fórmula Tour", "Conciertos",
-            "El Rey de la Bachata regresa a Santo Domingo con su gira internacional.",
-            new DateTime(2026, 12, 12, 20, 0, 0), new DateTime(2026, 12, 12, 23, 59, 0),
-            "Estadio Quisqueya Juan Marichal", "Av. Tiradentes, Ensanche La Fe", 18.4830m, -69.9092m,
-            Website: "https://www.uepatickets.com", Photo: "romeo-santos.jpg"),
+        // "Romeo Santos: Fórmula Tour" (12 de diciembre, Estadio Quisqueya) was sample data
+        // for a show that does not exist, and the daily articles recommended it as real.
+        // It is out of the list rather than recycled alone: this step recreates every
+        // seed missing from the section, and the recycle bin does not count as present.
         new("Navidad Merenguera: Milly Quezada y Los Hermanos Rosario", "Conciertos",
             "Concierto navideño al aire libre con dos leyendas del merengue frente al mar.",
             new DateTime(2026, 12, 20, 19, 0, 0), new DateTime(2026, 12, 20, 23, 0, 0),

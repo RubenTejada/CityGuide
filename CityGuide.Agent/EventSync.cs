@@ -154,6 +154,7 @@ public partial class EventSync(
                     // portals keep cancelled/postponed events listed for refunds
                     !ev.Name.Contains("cancelado", StringComparison.OrdinalIgnoreCase)
                     && !ev.Name.Contains("pospuesto", StringComparison.OrdinalIgnoreCase)
+                    && !IsTestListing(ev.Name)
                     // already in CMS, or same event seen via another portal
                     && !byUrl.ContainsKey(ev.Url)
                     && byNameDate.Add(NameDateKey(ev.Name, ev.Start))),
@@ -955,6 +956,17 @@ public partial class EventSync(
 
     private static DateTime? ParseCmsDate(string? value) =>
         DateTime.TryParse(value, out DateTime parsed) ? parsed : null;
+
+    /// <summary>
+    /// A listing a portal publishes to try its own checkout: TodoTickets put one called
+    /// "PRUEBA" at the Gran Teatro del Cibao, with a date, a venue and coordinates —
+    /// everything that makes an event look real. Only a name that is nothing but the
+    /// word is taken for one, so "Prueba de manejo" or a show titled "Test" by its
+    /// artist with anything else beside it still passes.
+    /// </summary>
+    private static bool IsTestListing(string name) =>
+        TextMatch.Normalize(name).Trim() is "prueba" or "test" or "evento de prueba"
+            or "evento prueba" or "prueba evento";
 
     private static string NameDateKey(string name, DateTime start) =>
         $"{Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9áéíóúñ]", "")}|{start:yyyyMMdd}";
