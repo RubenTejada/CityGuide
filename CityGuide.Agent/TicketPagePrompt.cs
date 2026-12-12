@@ -7,10 +7,14 @@ namespace CityGuide.Agent;
 /// <summary>
 /// One show a ticket portal's page sells, as the page states it: the night, the hour
 /// when it gives one, and the venue — which is what places it in a city, since most of
-/// these pages never write the city's name ("1 de enero - Estadio Olímpico").
+/// these pages never write the city's name ("1 de enero - Estadio Olímpico"). The city
+/// is the model's answer, from the page or from what it knows of the venue, and a show
+/// without one is dropped: a venue name as plain as "Estadio Olímpico" is found by
+/// Google inside Santiago's rectangle as well as the capital's, and the city is what
+/// tells the two apart.
 /// </summary>
 public record TicketEvent(
-    string Name, DateOnly Date, TimeOnly? Time, string Venue, string? Description);
+    string Name, DateOnly Date, TimeOnly? Time, string Venue, string City, string? Description);
 
 /// <summary>
 /// Reading a ticket portal's event page that states the event as prose and not as
@@ -83,6 +87,16 @@ public static partial class TicketPagePrompt
                                 + "Teatro Nacional Eduardo Brito\" copia \"Teatro Nacional Eduardo "
                                 + "Brito\". Si la página lo escribe de dos maneras, la más corta.",
                         },
+                        city = new
+                        {
+                            type = "string",
+                            description =
+                                "La ciudad donde está el recinto, por su nombre común (\"Santo "
+                                + "Domingo\", \"Santiago\", \"Punta Cana\"), no el del sector ni "
+                                + "el de la provincia. Si la página no la dice, la que sabes que es la "
+                                + "del recinto (el Estadio Olímpico y el Coliseo Teo Cruz están en "
+                                + "Santo Domingo). \"Desconocida\" si no lo sabes.",
+                        },
                         description = new
                         {
                             type = "string",
@@ -99,7 +113,7 @@ public static partial class TicketPagePrompt
                                 + "corregirla.",
                         },
                     },
-                    required = new[] { "name", "date", "venue", "evidence" },
+                    required = new[] { "name", "date", "venue", "city", "evidence" },
                 },
             },
         },
@@ -119,7 +133,9 @@ public static partial class TicketPagePrompt
         3. La fecha de la preventa o de la venta general no es la fecha del evento.
         4. El lugar se copia tal como aparece en la página. Si la página no dice dónde
            es, la función no va en la respuesta.
-        5. Por cada función copia en "evidence" la frase exacta de la página que da su
+        5. Di siempre la ciudad del recinto: la que escribe la página o, si no la
+           escribe, la que sabes que es. Varias ciudades tienen un "Estadio Olímpico".
+        6. Por cada función copia en "evidence" la frase exacta de la página que da su
            día y su mes. Se comprueba contra la página: si no aparece tal cual, o no
            nombra ese día de ese mes, la función se descarta.
 
@@ -148,6 +164,8 @@ public static partial class TicketPagePrompt
         {
             if (AgendaParsing.Text(item, "name") is not { Length: > 0 } name
                 || AgendaParsing.Text(item, "venue") is not { Length: > 0 } venue
+                || AgendaParsing.Text(item, "city") is not { Length: > 0 } city
+                || TextMatch.Normalize(city) == "desconocida"
                 || !AgendaParsing.Quotes(pageText, venue)
                 || AgendaParsing.Date(AgendaParsing.Text(item, "date")) is not { } date)
             {
@@ -169,6 +187,7 @@ public static partial class TicketPagePrompt
                 AgendaParsing.Cut(Capitalized(name), AgendaParsing.MaxNameLength), date,
                 AgendaParsing.Time(AgendaParsing.Text(item, "time")),
                 AgendaParsing.Cut(venue, AgendaParsing.MaxNameLength),
+                city,
                 AgendaParsing.Text(item, "description") is { Length: > 0 } summary
                     ? AgendaParsing.Cut(summary, AgendaParsing.MaxDescriptionLength)
                     : null));

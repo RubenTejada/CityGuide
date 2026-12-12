@@ -3,10 +3,13 @@ using System.Text.RegularExpressions;
 
 namespace CityGuide.Agent;
 
+/// <param name="City">The city a source names for the event when it states no
+/// coordinates — a ticket page read by the model. An event naming another city is not
+/// ours, whatever Google finds under its venue's name inside this one.</param>
 public record ScrapedEvent(
     string Name, string Url, DateTime Start, DateTime? End,
     string? Venue, string? Address, string? Description, string? ImageUrl = null,
-    double? Latitude = null, double? Longitude = null);
+    double? Latitude = null, double? Longitude = null, string? City = null);
 
 /// <summary>
 /// Keeps the "Eventos" section in sync with public event portals. Sources are
@@ -699,7 +702,7 @@ public partial class EventSync(
                     events.Add(new ScrapedEvent(
                         show.Name, link,
                         show.Date.ToDateTime(show.Time ?? TimeOnly.MinValue), null,
-                        show.Venue, null, show.Description, ogImage));
+                        show.Venue, null, show.Description, ogImage, City: show.City));
                 }
             }
             catch (Exception ex)
