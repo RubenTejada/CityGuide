@@ -992,8 +992,11 @@ decides for the whole route. Now:
   finished markup. Pages below the catch-all read it freely.
 - **The request-time pages** — search (`?q`), the sign-in link (`?token`) and
   favourites (the session cookie) — render their body inside a `Suspense`.
-- **`use cache` lives in memory** (an LRU sized by `cacheMaxMemorySize`, raised to
-  256 MB), and the prerendered pages on disk; both are emptied by a deploy.
+- **`use cache` lives in memory** (an LRU sized by `cacheMaxMemorySize`, 64 MB), and the
+  prerendered pages on disk behind a second LRU of the same size; both are emptied by a
+  deploy. Next has to stay at 16.4 or later: until then the default cache handler kept
+  each entry as a stream that held on to the whole request that rendered it, about 1 MB
+  of heap per page that the LRU never counted, and production ran out of heap every hour.
 - Cache Components keeps a page's React state across navigations (`<Activity>`): a
   dialog left open when the visitor navigates away is still open on the way back.
 - Locally, the standalone server redirects plain http to the canonical origin

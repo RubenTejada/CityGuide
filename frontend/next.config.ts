@@ -31,12 +31,15 @@ const nextConfig: NextConfig = {
    */
   cacheComponents: true,
   /**
-   * The in-memory store `use cache` keeps its entries in (and the one in front
-   * of the prerendered pages on disk). The 50 MB default holds a few hundred
-   * rendered pages, and a city's listing of a thousand restaurants is several
-   * of them on its own; the App Service plan leaves room for more.
+   * The ceiling of each of the two in-memory stores: the one `use cache` keeps
+   * its entries in and the one in front of the prerendered pages on disk. Both
+   * fill up — the portal has some ten thousand pages — so the process holds
+   * twice this, and more: the page store counts characters, and a page with an
+   * emoji in it takes two bytes for each. At 256 MB the process passed 1 GB and
+   * was still growing; at 64 MB it settles under 700 MB, and a page pushed out
+   * of memory is read back from disk rather than rendered again.
    */
-  cacheMaxMemorySize: 256 * 1024 * 1024,
+  cacheMaxMemorySize: 64 * 1024 * 1024,
   /**
    * The lifetimes the fetch layer caches with. `stale` is how long the browser's
    * router keeps a page without asking, `revalidate` when the server renders it
