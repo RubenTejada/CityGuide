@@ -42,7 +42,9 @@ public partial class WebFiles(HttpClient http)
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"  ! fuente gratuita {url}: {ex.Message}");
+            // Somebody else's site being down is the same answer as its 404: there is
+            // nothing to read there. A note in the log, not an error of the agent's.
+            Console.WriteLine($"  ? fuente gratuita {url}: {ex.Message}");
             return null;
         }
     }
@@ -65,7 +67,7 @@ public partial class WebFiles(HttpClient http)
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"  ! archivo gratuito {url}: {ex.Message}");
+            Console.WriteLine($"  ? archivo gratuito {url}: {ex.Message}");
             return null;
         }
     }

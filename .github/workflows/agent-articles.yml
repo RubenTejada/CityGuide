@@ -88,15 +88,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
 
       # "discover" and "daily-articles" are the tasks that ask the model, reached through
       # the Azure CLI login this step provides, as in "Run agent".
-      - uses: azure/login@v2
+      - uses: azure/login@v3
         if: ${{ inputs.task == 'discover' || inputs.task == 'daily-articles' }}
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}

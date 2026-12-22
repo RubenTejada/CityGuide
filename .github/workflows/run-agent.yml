@@ -302,15 +302,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
 
       # DefaultAzureCredential in AzureOpenAiClient falls back to the Azure CLI
       # login this step provides (the principal has Cognitive Services OpenAI User).
-      - uses: azure/login@v2
+      - uses: azure/login@v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -465,7 +465,7 @@ jobs:
       # reliably daily; a city that already has an article dated today is skipped, so the
       # second run only writes what the first did not. The login is repeated here: the
       # free pass above can outlive the token the first one bought.
-      - uses: azure/login@v2
+      - uses: azure/login@v3
         if: ${{ !cancelled() && github.event_name == 'schedule' }}
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -529,7 +529,7 @@ jobs:
       # spent but start its photo share afresh — and a day the schedule misses is spread
       # over the days after it by the same arithmetic. Logged in again: the passes above
       # can outlive the token the last login bought, and this one calls the model.
-      - uses: azure/login@v2
+      - uses: azure/login@v3
         if: ${{ !cancelled() && github.event_name == 'schedule' && github.event.schedule == '23 8 * * *' }}
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -594,10 +594,12 @@ jobs:
             gh run list --repo "$GITHUB_REPOSITORY" --workflow "$workflow" --created ">=$since" --limit 20 \
               --json databaseId,status,conclusion,event,createdAt,url \
               --jq '.[] | "\(.createdAt) \(.event) \(.status)/\(.conclusion // "-") \(.url)"' >> "$runs" || true
+            # GitHub echoes each step's script into its log in cyan; without dropping those
+            # lines the search below finds itself and reports its own text as an error.
             for id in $(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$workflow" --created ">=$since" --limit 20 \
                 --json databaseId,status --jq '.[] | select(.status == "completed") | .databaseId'); do
               gh run view "$id" --repo "$GITHUB_REPOSITORY" --log 2>/dev/null \
-                | grep -E '  +! |Unhandled exception|##\[error\]' | cut -f3- >> "$errors" || true
+                | grep -vF '[36;1m' | grep -E '  +! |Unhandled exception|##\[error\]' | cut -f3- >> "$errors" || true
             done
           done
           send=""

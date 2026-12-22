@@ -45,14 +45,20 @@ public partial class EventSync(
     /// configured under every city and would otherwise be fetched — listing plus one
     /// request per detail page — once per city. The feed is the same; only the
     /// rectangle that filters it differs. A source that throws is not cached, so the
-    /// next city tries it again.
+    /// next city tries it again — unless the portal refused this machine (see
+    /// <see cref="IsRefusal"/>): that is the whole host's answer for the rest of the
+    /// pass, and asking it again only repeats the request and the error.
     /// </summary>
     public sealed class ScrapeCache
     {
         private readonly Dictionary<string, List<ScrapedEvent>> _byUrl =
             new(StringComparer.OrdinalIgnoreCase);
 
-        public async Task<List<ScrapedEvent>> GetAsync(
+        private readonly HashSet<string> _refusedHosts = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The events of a source, or null when its host already refused this
+        /// machine earlier in the pass (the refusal itself is thrown the first time).</summary>
+        public async Task<List<ScrapedEvent>?> GetAsync(
             EventSourceConfig source, Func<EventSourceConfig, Task<List<ScrapedEvent>>> scrape)
         {
             if (_byUrl.TryGetValue(source.Url, out List<ScrapedEvent>? cached))
@@ -60,11 +66,38 @@ public partial class EventSync(
                 return cached;
             }
 
-            List<ScrapedEvent> events = await scrape(source);
-            _byUrl[source.Url] = events;
-            return events;
+            string host = new Uri(source.Url).Host;
+            if (_refusedHosts.Contains(host))
+            {
+                return null;
+            }
+
+            try
+            {
+                List<ScrapedEvent> events = await scrape(source);
+                _byUrl[source.Url] = events;
+                return events;
+            }
+            catch (HttpRequestException ex) when (IsRefusal(ex))
+            {
+                _refusedHosts.Add(host);
+                throw new InvalidOperationException(
+                    $"{host} rechaza esta máquina ({(int)ex.StatusCode!}); se omite en este pase y se reintenta en el próximo",
+                    ex);
+            }
         }
     }
+
+    /// <summary>
+    /// Whether a portal turned the request away for who is asking rather than for what was
+    /// asked. Eventbrite answers 405 to some of GitHub's runners and 200 to others, so the
+    /// same page is a refusal in one run and a listing in the next; a rate limit that
+    /// outlived the wait of <see cref="FetchAsync"/> is the same thing.
+    /// </summary>
+    private static bool IsRefusal(HttpRequestException ex) => ex.StatusCode
+        is System.Net.HttpStatusCode.Forbidden
+        or System.Net.HttpStatusCode.MethodNotAllowed
+        or System.Net.HttpStatusCode.TooManyRequests;
 
     [GeneratedRegex("""<script type=.application/ld\+json.[^>]*>(.*?)</script>""", RegexOptions.Singleline)]
     private static partial Regex JsonLdBlocks();
@@ -86,6 +119,7 @@ public partial class EventSync(
         var byUrl = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
         var byNameDate = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var agentPast = new List<(Guid Id, string Name)>();
+        var withoutImage = new List<(Guid Id, ScrapedEvent Event)>();
         foreach (UmbracoClient.ChildDocument child in await umbraco.GetChildrenAsync(eventos.Value.Id))
         {
             if (child.DocumentTypeId != eventTypeId)
@@ -131,11 +165,17 @@ public partial class EventSync(
             {
                 agentPast.Add((child.Id, child.Name));
             }
+            else if (fromAgent && start is not null && !detail.HasPhoto && !string.IsNullOrEmpty(website))
+            {
+                withoutImage.Add((child.Id, new ScrapedEvent(
+                    child.Name, website, start.Value, end,
+                    detail.TextValues.GetValueOrDefault("venueName"), null, null)));
+            }
         }
 
         foreach (EventSourceConfig source in city.Sources)
         {
-            List<ScrapedEvent> events;
+            List<ScrapedEvent>? events;
             try
             {
                 events = await scrapes.GetAsync(source, ScrapeSourceAsync);
@@ -143,6 +183,12 @@ public partial class EventSync(
             catch (Exception ex)
             {
                 Console.Error.WriteLine($"  ! {source.Name}: {ex.Message}");
+                continue;
+            }
+
+            if (events is null)
+            {
+                Console.WriteLine($"  {source.Name}: omitido, el portal ya rechazó esta máquina en este pase");
                 continue;
             }
 
@@ -221,15 +267,14 @@ public partial class EventSync(
                 string? photoValue = null;
                 try
                 {
-                    FoundImage? image = await FindImageAsync(ev);
-                    if (image is not null)
+                    if (await UploadImageAsync(ev) is Guid mediaKey)
                     {
-                        Guid mediaKey = await umbraco.CreateMediaImageAsync($"{ev.Name} — {image.Source}", image);
                         photoValue = $"[{{\"key\":\"{Guid.NewGuid()}\",\"mediaKey\":\"{mediaKey}\"}}]";
                     }
                     else
                     {
-                        Console.Error.WriteLine($"  ? {ev.Name}: sin imagen principal");
+                        Console.WriteLine($"  ? {ev.Name}: sin imagen principal"
+                            + (google is null ? " (la busca el próximo pase con --paid)" : ""));
                     }
                 }
                 catch (Exception ex)
@@ -278,12 +323,52 @@ public partial class EventSync(
             }
         }
 
+        await FillImagesAsync(withoutImage);
+
         foreach ((Guid id, string name) in agentPast)
         {
             await umbraco.DeleteDocumentAsync(id);
             Console.WriteLine($"  - {name} (evento pasado)");
         }
     }
+
+    /// <summary>
+    /// Looks again for the main image of the events stored without one. The free pass
+    /// imports most events and has no Google, so an event whose ticket page declares no
+    /// picture was left without the last source there is — a photo of its venue — for
+    /// good: the pass that does have Google finds the event already stored.
+    /// </summary>
+    private async Task FillImagesAsync(IReadOnlyList<(Guid Id, ScrapedEvent Event)> events)
+    {
+        if (google is null)
+        {
+            return;
+        }
+
+        foreach ((Guid id, ScrapedEvent ev) in events)
+        {
+            try
+            {
+                UmbracoClient.Completion completed = await umbraco.CompletePlaceAsync(
+                    id, rating: null, ratingCount: null, photoFactory: () => UploadImageAsync(ev));
+                if (completed.Photo)
+                {
+                    Console.WriteLine($"  * {ev.Name} +foto");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"  ! imagen de {ev.Name}: {ex.Message}");
+            }
+        }
+    }
+
+    /// <summary>Finds an event's main image and stores it in the Media library, named after
+    /// the event and its source; null when no source has one.</summary>
+    private async Task<Guid?> UploadImageAsync(ScrapedEvent ev) =>
+        await FindImageAsync(ev) is { } image
+            ? await umbraco.CreateMediaImageAsync($"{ev.Name} — {image.Source}", image)
+            : null;
 
     /// <summary>
     /// Moves a weekly event to its next night when the one it carries has passed. This
@@ -585,7 +670,7 @@ public partial class EventSync(
         EventVenues venues = await VenuesAsync();
         foreach (EventSourceConfig source in city.Sources)
         {
-            List<ScrapedEvent> scraped;
+            List<ScrapedEvent>? scraped;
             try
             {
                 scraped = await scrapes.GetAsync(source, ScrapeSourceAsync);
@@ -593,6 +678,12 @@ public partial class EventSync(
             catch (Exception ex)
             {
                 Console.Error.WriteLine($"\n== {source.Name} FAILED: {ex.Message}");
+                continue;
+            }
+
+            if (scraped is null)
+            {
+                Console.WriteLine($"\n== {source.Name}: omitido, el portal ya rechazó esta máquina en este pase");
                 continue;
             }
 
@@ -658,6 +749,11 @@ public partial class EventSync(
             catch (Exception ex)
             {
                 Console.Error.WriteLine($"  ! {source.Name} {link}: {ex.Message}");
+                if (ex is HttpRequestException http && IsRefusal(http))
+                {
+                    // The rest of the pages would answer the same, a minute's wait each.
+                    break;
+                }
             }
         }
 
@@ -709,6 +805,11 @@ public partial class EventSync(
             catch (Exception ex)
             {
                 Console.Error.WriteLine($"  ! {source.Name} {link}: {ex.Message}");
+                if (ex is HttpRequestException http && IsRefusal(http))
+                {
+                    // The rest of the pages would answer the same, a minute's wait each.
+                    break;
+                }
             }
         }
 
@@ -779,15 +880,41 @@ public partial class EventSync(
         return bytes.Length == 0 ? null : (bytes, contentType);
     }
 
+    /// <summary>How long a rate limit is waited out when the portal does not say.</summary>
+    private static readonly TimeSpan RateLimitWait = TimeSpan.FromMinutes(1);
+
+    /// <summary>The longest wait a portal may ask for before the source is left for the
+    /// next run instead.</summary>
+    private static readonly TimeSpan MaxRateLimitWait = TimeSpan.FromMinutes(3);
+
+    /// <summary>A page of a portal. A rate limit is waited out once, for as long as the
+    /// portal asks; any other failure, or a second 429, is thrown.</summary>
     private async Task<string> FetchAsync(string url)
+    {
+        HttpResponseMessage response = await GetPageAsync(url);
+        if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+        {
+            System.Net.Http.Headers.RetryConditionHeaderValue? asked = response.Headers.RetryAfter;
+            TimeSpan wait = asked?.Delta ?? (asked?.Date - DateTimeOffset.UtcNow) ?? RateLimitWait;
+            if (wait <= MaxRateLimitWait)
+            {
+                response.Dispose();
+                await Task.Delay(wait > TimeSpan.Zero ? wait : TimeSpan.Zero);
+                response = await GetPageAsync(url);
+            }
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsStringAsync();
+    }
+
+    private Task<HttpResponseMessage> GetPageAsync(string url)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Add("user-agent",
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36");
         request.Headers.Add("accept-language", "es-DO,es;q=0.9");
-        HttpResponseMessage response = await http.SendAsync(request);
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync();
+        return http.SendAsync(request);
     }
 
     /// <summary>All schema.org objects whose @type ends in "Event", from any ld+json

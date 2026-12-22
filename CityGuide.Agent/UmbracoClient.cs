@@ -874,7 +874,9 @@ public class UmbracoClient(HttpClient http, UmbracoConfig config)
             credit);
     }
 
-    public record DocumentDetail(string Name, Dictionary<string, string?> TextValues);
+    /// <param name="HasPhoto">Whether the node carries a main image, which is a picker and
+    /// so never appears among the text values.</param>
+    public record DocumentDetail(string Name, Dictionary<string, string?> TextValues, bool HasPhoto);
 
     /// <summary>Name plus every scalar property of a document, as text (drafts included).
     /// Numbers come back as they were written, invariant — coordinates above all, which
@@ -891,6 +893,7 @@ public class UmbracoClient(HttpClient http, UmbracoConfig config)
 
         using JsonDocument doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var values = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        var hasPhoto = false;
         foreach (JsonElement v in doc.RootElement.GetProperty("values").EnumerateArray())
         {
             if (!BelongsTo(v, ContentCultures.Spanish))
@@ -899,6 +902,11 @@ public class UmbracoClient(HttpClient http, UmbracoConfig config)
             }
 
             JsonElement value = v.GetProperty("value");
+            if (v.GetProperty("alias").GetString() == "photo")
+            {
+                hasPhoto = HasPhoto(new() { ["photo"] = value });
+            }
+
             if (value.ValueKind is JsonValueKind.String or JsonValueKind.Number)
             {
                 values[v.GetProperty("alias").GetString()!] = value.ValueKind == JsonValueKind.String
@@ -908,7 +916,7 @@ public class UmbracoClient(HttpClient http, UmbracoConfig config)
         }
 
         return new DocumentDetail(
-            VariantOf(doc.RootElement, ContentCultures.Spanish).GetProperty("name").GetString() ?? "", values);
+            VariantOf(doc.RootElement, ContentCultures.Spanish).GetProperty("name").GetString() ?? "", values, hasPhoto);
     }
 
     /// <summary>
