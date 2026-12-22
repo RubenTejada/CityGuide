@@ -46,7 +46,7 @@ public interface IEnrichmentClient
 
     /// <summary>Categories a batch of scraped events, keyed by their position in
     /// the list. Positions the model left out stay uncategorized.</summary>
-    Task<Dictionary<int, string>> ClassifyEventsAsync(IReadOnlyList<ScrapedEvent> events);
+    Task<Dictionary<int, string>> ClassifyEventsAsync(IReadOnlyList<ScrapedEvent> events, bool screen = false);
 
     /// <summary>The cuisine of a batch of restaurants Google typed as nothing more than
     /// "restaurant", keyed by their position in the list. Positions the model left out

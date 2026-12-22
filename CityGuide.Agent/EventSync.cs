@@ -175,6 +175,12 @@ public partial class EventSync(
 
         foreach (EventSourceConfig source in city.Sources)
         {
+            if (source.UserSubmitted && enricher is null)
+            {
+                Console.WriteLine($"  {source.Name}: publica cualquiera y sin modelo no se puede filtrar, se lee en un pase con --paid");
+                continue;
+            }
+
             List<ScrapedEvent>? events;
             try
             {
@@ -205,6 +211,15 @@ public partial class EventSync(
                     && !byUrl.ContainsKey(ev.Url)
                     && byNameDate.Add(NameDateKey(ev.Name, ev.Start))),
             ];
+
+            // Before the venue lookups below, which are billed: a listing that is no event
+            // is never stored, so it comes back every pass.
+            Dictionary<ScrapedEvent, string>? screened = null;
+            if (source.UserSubmitted)
+            {
+                screened = await ScreenAsync(candidates);
+                candidates = [.. candidates.Where(screened.ContainsKey)];
+            }
 
             // The portal covers the country; this section covers one city. Asking
             // after the dedupe above means only events about to be created are
@@ -243,7 +258,9 @@ public partial class EventSync(
                 Console.WriteLine($"  {foreign} fuera de {city.CityPath.Trim('/')}, descartado(s)");
             }
 
-            Dictionary<int, string> categories = await ClassifyAsync(pending);
+            Dictionary<int, string> categories = screened is null
+                ? await ClassifyAsync(pending)
+                : pending.Select((ev, i) => (i, Category: screened[ev])).ToDictionary(p => p.i, p => p.Category);
 
             foreach ((ScrapedEvent ev, int position) in pending.Select((ev, i) => (ev, i)))
             {
@@ -514,7 +531,8 @@ public partial class EventSync(
     /// fails — every position is missing and the events are created without a
     /// category, which the frontend simply omits.
     /// </summary>
-    private async Task<Dictionary<int, string>> ClassifyAsync(IReadOnlyList<ScrapedEvent> events)
+    private async Task<Dictionary<int, string>> ClassifyAsync(
+        IReadOnlyList<ScrapedEvent> events, bool screen = false)
     {
         var categories = new Dictionary<int, string>();
         if (enricher is null || events.Count == 0)
@@ -527,7 +545,7 @@ public partial class EventSync(
             List<ScrapedEvent> batch = [.. events.Skip(offset).Take(EventCategories.BatchSize)];
             try
             {
-                foreach ((int position, string category) in await enricher.ClassifyEventsAsync(batch))
+                foreach ((int position, string category) in await enricher.ClassifyEventsAsync(batch, screen))
                 {
                     categories[offset + position] = category;
                 }
@@ -539,6 +557,30 @@ public partial class EventSync(
         }
 
         return categories;
+    }
+
+    /// <summary>
+    /// The real events among what a portal open to anyone lists, each with its category.
+    /// One the model did not answer for — or a call that failed — is left out too: it is
+    /// not published unchecked, and the next paid pass asks again.
+    /// </summary>
+    private async Task<Dictionary<ScrapedEvent, string>> ScreenAsync(IReadOnlyList<ScrapedEvent> events)
+    {
+        Dictionary<int, string> answers = await ClassifyAsync(events, screen: true);
+        var kept = new Dictionary<ScrapedEvent, string>();
+        for (var i = 0; i < events.Count; i++)
+        {
+            string? category = answers.GetValueOrDefault(i);
+            if (category is null || category == EventCategories.NotAnEvent)
+            {
+                Console.WriteLine($"  x {events[i].Name}: {(category is null ? "sin respuesta del modelo" : "no es un evento")}, descartado");
+                continue;
+            }
+
+            kept[events[i]] = category;
+        }
+
+        return kept;
     }
 
     /// <summary>

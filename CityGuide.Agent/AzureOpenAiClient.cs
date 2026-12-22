@@ -51,12 +51,13 @@ public class AzureOpenAiClient(HttpClient http, AzureOpenAiConfig config) : IEnr
             : EnrichmentPrompt.Parse(arguments.Value);
     }
 
-    public async Task<Dictionary<int, string>> ClassifyEventsAsync(IReadOnlyList<ScrapedEvent> events)
+    public async Task<Dictionary<int, string>> ClassifyEventsAsync(
+        IReadOnlyList<ScrapedEvent> events, bool screen = false)
     {
         JsonElement? arguments = await CallToolAsync(
-            EventCategories.ToolName, EventCategories.ToolDescription, EventCategories.Schema,
-            EventCategories.UserMessage(events), "cartelera", temperature: 0);
-        return arguments is null ? [] : EventCategories.Parse(arguments.Value, events.Count);
+            EventCategories.ToolName, EventCategories.ToolDescription, EventCategories.Schema(screen),
+            EventCategories.UserMessage(events, screen), "cartelera", temperature: 0);
+        return arguments is null ? [] : EventCategories.Parse(arguments.Value, events.Count, screen);
     }
 
     public async Task<Dictionary<int, string>> ClassifyCuisinesAsync(IReadOnlyList<CuisineCandidate> places)

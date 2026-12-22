@@ -245,6 +245,14 @@ public class EventSourceConfig
     /// the coordinates that put the event on the map.
     /// </summary>
     public bool InCity { get; set; }
+
+    /// <summary>
+    /// True when anyone can post on the portal (AllEvents), against one that sells the
+    /// tickets of what it lists. Its events are screened by the model before anything else
+    /// is done with them, because half of them are travel packages and social media posts
+    /// (<see cref="EventCategories.NotAnEvent"/>), so it is only read on a paid pass.
+    /// </summary>
+    public bool UserSubmitted { get; set; }
 }
 
 public class UmbracoConfig

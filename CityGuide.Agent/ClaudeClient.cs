@@ -17,12 +17,13 @@ public class ClaudeClient(HttpClient http, string apiKey, string model) : IEnric
         return EnrichmentPrompt.Parse(arguments);
     }
 
-    public async Task<Dictionary<int, string>> ClassifyEventsAsync(IReadOnlyList<ScrapedEvent> events)
+    public async Task<Dictionary<int, string>> ClassifyEventsAsync(
+        IReadOnlyList<ScrapedEvent> events, bool screen = false)
     {
         JsonElement arguments = await CallToolAsync(
-            EventCategories.ToolName, EventCategories.ToolDescription, EventCategories.Schema,
-            EventCategories.UserMessage(events), temperature: 0);
-        return EventCategories.Parse(arguments, events.Count);
+            EventCategories.ToolName, EventCategories.ToolDescription, EventCategories.Schema(screen),
+            EventCategories.UserMessage(events, screen), temperature: 0);
+        return EventCategories.Parse(arguments, events.Count, screen);
     }
 
     public async Task<Dictionary<int, string>> ClassifyCuisinesAsync(IReadOnlyList<CuisineCandidate> places)
